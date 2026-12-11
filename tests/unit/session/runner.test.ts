@@ -172,6 +172,7 @@ test('end → record written, Checkpoint removed, lock released, intervals stopp
   const s = await startSession(a.e, P, 1);
   await a.clock.advance(60_000);
   expect(s.engine.status).toBe('completed');
+  expect(s.final).toEqual({ outcome: 'completed', elapsedMs: 60_000 });
   expect(await s.done).toBe('recorded');
   expect(a.store.state.sessions.at(-1)).toMatchObject({ id: s.id, outcome: 'completed', elapsed_seconds: 60, local_date: '2026-12-11' });
   expect(a.kv.getItem(CHECKPOINT_KEY)).toBeNull();
@@ -200,6 +201,7 @@ test('media session set once; ambient follows the setting at Start', async () =>
 test('no voice → text-only engine', async () => {
   const a = env();
   const s = await startSession(a.e, P, 1);
+  expect(s.final).toBeNull();
   expect(s.engine.textOnly).toBe(true);
   s.engine.end(a.clock.now);
   await s.done;

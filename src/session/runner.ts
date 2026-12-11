@@ -1,6 +1,6 @@
 import { AppError } from '../domain/errors';
 import { parseDuration, setLastDuration } from '../domain/ops';
-import { SESSION_LOCK } from '../domain/types';
+import { SESSION_LOCK, type Outcome } from '../domain/types';
 import type { KV, Locks } from '../store/kv';
 import { StorageFailure, type Store } from '../store/store';
 import { writeCheckpoint } from './checkpoint';
@@ -49,6 +49,8 @@ export interface ActiveSession {
   readonly checkpointBanner: boolean;
   /** Result of R28 recovery at Start ('failed' → banner "A previous session could not be saved to history."). */
   recovery: RecoveryResult;
+  /** Set when the session reaches completed or ended_early. */
+  readonly final: { outcome: Outcome; elapsedMs: number } | null;
   done: Promise<'recorded' | 'skipped' | 'failed'>;
 }
 
@@ -95,6 +97,7 @@ export async function startSession(env: RunnerEnv, target: Target, minutes: stri
     const listeners = new Set<() => void>();
     const notify = () => listeners.forEach((fn) => fn());
     let checkpointBanner = false;
+    let final: { outcome: Outcome; elapsedMs: number } | null = null;
     let resolveDone!: (r: 'recorded' | 'skipped' | 'failed') => void;
     const done = new Promise<'recorded' | 'skipped' | 'failed'>((r) => (resolveDone = r));
     let tickTimer: unknown;
@@ -127,7 +130,8 @@ export async function startSession(env: RunnerEnv, target: Target, minutes: stri
           saveCheckpoint();
           notify();
         },
-        onEnd: (_outcome, elapsedMs) => {
+        onEnd: (outcome, elapsedMs) => {
+          final = { outcome, elapsedMs };
           env.clearInterval(tickTimer);
           env.clearInterval(cpTimer);
           finalizeSession(
@@ -169,6 +173,9 @@ export async function startSession(env: RunnerEnv, target: Target, minutes: stri
       },
       get checkpointBanner() {
         return checkpointBanner;
+      },
+      get final() {
+        return final;
       },
     };
   } catch (e) {

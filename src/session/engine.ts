@@ -54,6 +54,10 @@ export class SessionEngine {
     return this.timer.elapsedMs;
   }
 
+  get plannedSeconds(): number {
+    return this.o.plannedSeconds;
+  }
+
   remainingLabel(): string {
     return this.timer.remainingLabel();
   }

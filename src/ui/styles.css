@@ -49,3 +49,11 @@ button[aria-pressed='true'] { outline: 2px solid var(--accent); }
 .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: grid; place-items: center; padding: 1rem; z-index: 10; }
 .dialog { background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1rem; width: min(28rem, 100%); }
 .dialog h3 { margin-top: 0; }
+.targets { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.target { max-width: 100%; text-align: left; }
+.stats { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.2rem; }
+button.big { font-size: 1.1rem; padding: 0.7rem 1.4rem; margin-top: 1rem; }
+.play { text-align: center; display: grid; gap: 1rem; justify-items: center; }
+.play .row { justify-content: center; }
+.remaining { font-size: 2.5rem; font-variant-numeric: tabular-nums; margin: 0; }
+.now { font-size: 1.4rem; min-height: 4em; margin: 0; max-width: 100%; }

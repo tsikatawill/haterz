@@ -192,13 +192,18 @@ export class Store {
 
   /** R33: removes both keys, returning to the first-launch empty state. */
   async deleteEverything(): Promise<void> {
-    await this.locks.request(SESSION_LOCK, { ifAvailable: true }, async (lock) => {
-      if (!lock) throw new AppError('SESSION_ACTIVE');
-      await this.locks.request(STATE_LOCK, {}, () => {
-        this.kv.removeItem(DATA_KEY);
-        this.kv.removeItem(CHECKPOINT_KEY);
-      });
-    });
+    await deleteAllData(this.kv, this.locks);
     this.set(emptyState());
   }
+}
+
+/** R33 without a Store (also used by the R40 unreadable-data screen). SESSION_ACTIVE while a session runs. */
+export async function deleteAllData(kv: KV, locks: Locks): Promise<void> {
+  await locks.request(SESSION_LOCK, { ifAvailable: true }, async (lock) => {
+    if (!lock) throw new AppError('SESSION_ACTIVE');
+    await locks.request(STATE_LOCK, {}, () => {
+      kv.removeItem(DATA_KEY);
+      kv.removeItem(CHECKPOINT_KEY);
+    });
+  });
 }
