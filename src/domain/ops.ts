@@ -16,6 +16,15 @@ export interface PersonInput {
 }
 
 const invalid = () => new AppError('INVALID_STATE');
+
+/**
+ * A change time that never precedes the item's own timestamps (§4: updated_at ≥ created_at), even when
+ * the device clock is behind them (clock moved back, or data imported from a device whose clock ran ahead).
+ * ISO-8601 UTC strings of this fixed format order correctly as strings.
+ */
+function later(now: string, item: { created_at: string; updated_at: string }): string {
+  return [now, item.created_at, item.updated_at].reduce((a, b) => (b > a ? b : a));
+}
 const archivedErr = () => new AppError('INVALID_STATE', { archived: true });
 
 function findPerson(s: State, id: string): Person {
@@ -97,17 +106,17 @@ export function editPerson(s: State, ctx: Ctx, id: string, input: PersonInput): 
   activePerson(s, id);
   const c = cleanPerson(input);
   assertUniqueLabel(s, c.label, id);
-  return mapPerson(s, id, (p) => ({ ...p, ...c, updated_at: ctx.now }));
+  return mapPerson(s, id, (p) => ({ ...p, ...c, updated_at: later(ctx.now, p) }));
 }
 
 export function archivePerson(s: State, ctx: Ctx, id: string): State {
   if (findPerson(s, id).status !== 'active') throw invalid();
-  return mapPerson(s, id, (p) => ({ ...p, status: 'archived', archived_at: ctx.now, updated_at: ctx.now }));
+  return mapPerson(s, id, (p) => ({ ...p, status: 'archived', archived_at: later(ctx.now, p), updated_at: later(ctx.now, p) }));
 }
 
 export function restorePerson(s: State, ctx: Ctx, id: string): State {
   if (findPerson(s, id).status !== 'archived') throw invalid();
-  return mapPerson(s, id, (p) => ({ ...p, status: 'active', archived_at: null, updated_at: ctx.now }));
+  return mapPerson(s, id, (p) => ({ ...p, status: 'active', archived_at: null, updated_at: later(ctx.now, p) }));
 }
 
 /** R11: removes the person, its points, its group memberships and its history references in one State. */
@@ -118,7 +127,7 @@ export function deletePerson(s: State, ctx: Ctx, id: string): State {
     persons: s.persons.filter((p) => p.id !== id),
     points: s.points.filter((p) => p.person_id !== id),
     groups: s.groups.map((g) =>
-      g.person_ids.includes(id) ? { ...g, person_ids: g.person_ids.filter((x) => x !== id), updated_at: ctx.now } : g,
+      g.person_ids.includes(id) ? { ...g, person_ids: g.person_ids.filter((x) => x !== id), updated_at: later(ctx.now, g) } : g,
     ),
     sessions: s.sessions
       .map((r) => (r.person_ids.includes(id) ? { ...r, person_ids: r.person_ids.filter((x) => x !== id) } : r))
@@ -156,7 +165,7 @@ function ownedPoint(s: State, pointId: string) {
 export function editPoint(s: State, ctx: Ctx, pointId: string, text: string): State {
   ownedPoint(s, pointId);
   const t = cleanPoint(text);
-  return { ...s, points: s.points.map((p) => (p.id === pointId ? { ...p, text: t, updated_at: ctx.now } : p)) };
+  return { ...s, points: s.points.map((p) => (p.id === pointId ? { ...p, text: t, updated_at: later(ctx.now, p) } : p)) };
 }
 
 export function deletePoint(s: State, _ctx: Ctx, pointId: string): State {
@@ -186,7 +195,7 @@ export function renameGroup(s: State, ctx: Ctx, id: string, name: string): State
   findGroup(s, id);
   const n = cleanName(name);
   assertUniqueName(s, n, id);
-  return mapGroup(s, id, (g) => ({ ...g, name: n, updated_at: ctx.now }));
+  return mapGroup(s, id, (g) => ({ ...g, name: n, updated_at: later(ctx.now, g) }));
 }
 
 export function deleteGroup(s: State, _ctx: Ctx, id: string): State {
@@ -202,13 +211,13 @@ export function addMember(s: State, ctx: Ctx, groupId: string, personId: string)
   const g = findGroup(s, groupId);
   findPerson(s, personId);
   if (g.person_ids.includes(personId)) return s;
-  return mapGroup(s, groupId, (x) => ({ ...x, person_ids: [...x.person_ids, personId], updated_at: ctx.now }));
+  return mapGroup(s, groupId, (x) => ({ ...x, person_ids: [...x.person_ids, personId], updated_at: later(ctx.now, x) }));
 }
 
 export function removeMember(s: State, ctx: Ctx, groupId: string, personId: string): State {
   const g = findGroup(s, groupId);
   if (!g.person_ids.includes(personId)) return s;
-  return mapGroup(s, groupId, (x) => ({ ...x, person_ids: x.person_ids.filter((p) => p !== personId), updated_at: ctx.now }));
+  return mapGroup(s, groupId, (x) => ({ ...x, person_ids: x.person_ids.filter((p) => p !== personId), updated_at: later(ctx.now, x) }));
 }
 
 // ---- History and settings (R39, R6, R16, ambient) ----

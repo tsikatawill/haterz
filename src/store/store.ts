@@ -58,6 +58,7 @@ export function evictToFit(s: State, keepId: string): State | null {
 export type Change = (s: State) => State | { state: State; id: string };
 
 class WriteFailed extends Error {}
+class InvalidNext extends Error {}
 
 function unwrap(r: State | { state: State; id: string }): { state: State; id: string | undefined } {
   return 'id' in r && 'state' in r && !('schema_version' in r) ? r : { state: r as State, id: undefined };
@@ -123,13 +124,37 @@ export class Store {
       }
       if (serializedLength(next) > LIMITS.budget) return this.fail(stored);
       try {
+        // Never store what the next load would reject as unreadable (R40): an op bug fails this write instead.
+        validateState(next);
+      } catch {
+        this.set(stored);
+        throw new InvalidNext();
+      }
+      try {
         this.kv.setItem(DATA_KEY, JSON.stringify(next));
       } catch {
         return this.fail(stored);
       }
+      if (opts.newStateId) {
+        this.own.clear();
+        this.born.clear();
+      } else if (stored.state_id === null) {
+        this.born.add(next.state_id!);
+      }
+      this.own.add(`${next.state_id}:${next.rev}`);
       this.set(next);
       return true;
     });
+  }
+
+  /** (state_id:rev) of every write this tab made since its last import or Delete everything. */
+  private own = new Set<string>();
+  /** state_ids this tab created by writing to an absent key. */
+  private born = new Set<string>();
+
+  private ownRange(stateId: string, from: number, to: number): boolean {
+    for (let r = from; r <= to; r++) if (!this.own.has(`${stateId}:${r}`)) return false;
+    return true;
   }
 
   private fail(stored: State): never {
@@ -137,8 +162,18 @@ export class Store {
     throw new WriteFailed();
   }
 
+  /**
+   * R4. A base is current if it matches storage, or if every write since it was this tab's own: the change
+   * is applied to the freshly read State anyway, so only another tab's write makes the Owner's view stale.
+   */
   private checkBase(stored: State, base: Base): void {
-    if (stored.state_id !== base.state_id || stored.rev !== base.rev) {
+    const same = stored.state_id === base.state_id && stored.rev === base.rev;
+    const ownSince =
+      stored.state_id !== null &&
+      stored.rev > base.rev &&
+      ((base.state_id === stored.state_id && this.ownRange(stored.state_id, base.rev + 1, stored.rev)) ||
+        (base.state_id === null && base.rev === 0 && this.born.has(stored.state_id) && this.ownRange(stored.state_id, 1, stored.rev)));
+    if (!same && !ownSince) {
       this.set(stored);
       throw new AppError('STALE_DATA');
     }
@@ -156,6 +191,7 @@ export class Store {
       });
     } catch (e) {
       if (e instanceof WriteFailed) throw new AppError('STORAGE_FULL');
+      if (e instanceof InvalidNext) throw new AppError('INVALID_STATE');
       throw e;
     }
     return result;
@@ -166,7 +202,7 @@ export class Store {
     try {
       return await this.write(change, opts);
     } catch (e) {
-      if (e instanceof WriteFailed) throw new StorageFailure();
+      if (e instanceof WriteFailed || e instanceof InvalidNext) throw new StorageFailure();
       throw e;
     }
   }
@@ -185,6 +221,7 @@ export class Store {
         );
       } catch (e) {
         if (e instanceof WriteFailed) throw new AppError('STORAGE_FULL');
+        if (e instanceof InvalidNext) throw new AppError('INVALID_STATE');
         throw e;
       }
     });
@@ -193,6 +230,8 @@ export class Store {
   /** R33: removes both keys, returning to the first-launch empty state. */
   async deleteEverything(): Promise<void> {
     await deleteAllData(this.kv, this.locks);
+    this.own.clear();
+    this.born.clear();
     this.set(emptyState());
   }
 }

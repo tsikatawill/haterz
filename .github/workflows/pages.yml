@@ -5,10 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# §9: the build job runs npm ci and third-party build plugins, so it gets read-only access;
+# only the deploy job (first-party actions/deploy-pages) holds the Pages credentials.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -36,6 +36,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

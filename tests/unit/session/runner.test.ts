@@ -84,9 +84,11 @@ function env(shared?: { kv: MemoryKV; locks: MemoryLocks }, withVoice = false) {
 
 test('AC21: a second session anywhere → SESSION_ACTIVE', async () => {
   const a = env();
-  const b = env({ kv: a.kv, locks: a.locks });
+  const b = env({ kv: a.kv, locks: a.locks }, true);
   const s = await startSession(a.e, P, 1);
   await expectAppErrorAsync(startSession(b.e, P, 1), 'SESSION_ACTIVE');
+  // review I1: speechSynthesis.cancel() is origin-wide in Chromium; a rejected Start must not interrupt tab A.
+  expect(b.log).not.toContain('synth:cancel');
   s.engine.end(a.clock.now);
   await s.done;
 });
@@ -98,11 +100,15 @@ test('validation and eligibility fail before any lock', async () => {
   expect(a.log.filter((l) => l.startsWith('lock'))).toEqual([]);
 });
 
-test('Review Focus 1 and 4: audio unlocked and stale speech cancelled before the first await', async () => {
+test('Review Focus 1 and 4: audio unlocked before the first await; stale speech cancelled once the lock is ours', async () => {
   const a = env(undefined, true);
   const p = startSession(a.e, P, 1);
-  expect(a.log.slice(0, 4)).toEqual(['synth:cancel', 'amb:unlock', 'synth:speak:', `lock:${SESSION_LOCK}`]);
+  expect(a.log.slice(0, 3)).toEqual(['amb:unlock', 'synth:speak:', `lock:${SESSION_LOCK}`]);
   const s = await p;
+  const cancelAt = a.log.indexOf('synth:cancel');
+  const firstReal = a.log.findIndex((l) => l.startsWith('synth:speak:') && l !== 'synth:speak:');
+  expect(cancelAt).toBeGreaterThan(2);
+  expect(firstReal).toBeGreaterThan(cancelAt);
   expect(a.synth.spoken.at(-1)!.text).toBe('You are better than everyone you hate.');
   s.engine.end(a.clock.now);
   await s.done;

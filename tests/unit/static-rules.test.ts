@@ -51,3 +51,17 @@ test('only the allowed haterz: keys and lock names appear in src', () => {
   }
   for (const k of found) expect(allowed.has(k), k).toBe(true);
 });
+
+test('review I4 (§9): only the deploy job holds deploy credentials; the build job (npm ci, build plugins) does not', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/pages.yml', import.meta.url), 'utf8');
+  const [top, jobs] = yml.split(/^jobs:\s*$/m);
+  const build = jobs.split(/^  deploy:\s*$/m)[0];
+  const deploy = jobs.split(/^  deploy:\s*$/m)[1];
+  expect(top).toMatch(/^permissions:\s*\n\s+contents: read\s*$/m);
+  for (const part of [top, build]) {
+    expect(part).not.toContain('pages: write');
+    expect(part).not.toContain('id-token: write');
+  }
+  expect(deploy).toContain('pages: write');
+  expect(deploy).toContain('id-token: write');
+});

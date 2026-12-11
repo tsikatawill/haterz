@@ -6,8 +6,22 @@
 const VERSION = __VERSION__;
 const SHELL = __SHELL__;
 
+// Install bypasses the HTTP cache (cache: 'reload'): GitHub Pages sends max-age=600, so a deploy soon after the
+// last one would otherwise cache the previous index.html, whose assets this version no longer has (blank app).
+// If a CDN still serves an older index, its asset links fall outside SHELL: fail the install, and the browser
+// retries the update on a later navigation.
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(SHELL)));
+  event.waitUntil(
+    caches.open(VERSION).then(async (cache) => {
+      await cache.addAll(SHELL.map((url) => new Request(url, { cache: 'reload' })));
+      const index = await (await cache.match('/')).text();
+      const linked = index.match(/\/assets\/[^"'\s)]+/g) || [];
+      if (linked.some((url) => !SHELL.includes(url))) {
+        await caches.delete(VERSION);
+        throw new Error('index.html does not match this version');
+      }
+    }),
+  );
 });
 
 self.addEventListener('activate', (event) => {

@@ -178,3 +178,33 @@ test('every op result is still valid per the strict validator', () => {
   s = ops.archivePerson(s, ctx(), P);
   expect(() => validateState(s)).not.toThrow();
 });
+
+test('review C1: edits with the device clock behind created_at keep updated_at ≥ created_at (§8 clock change)', () => {
+  const future = '2030-01-01T00:00:00.000Z';
+  const base = validState();
+  const s: State = {
+    ...base,
+    persons: base.persons.map((p) => ({ ...p, created_at: future, updated_at: future })),
+    points: base.points.map((p) => ({ ...p, created_at: future, updated_at: future })),
+    groups: base.groups.map((g) => ({ ...g, created_at: future, updated_at: future })),
+  };
+  validateState(s);
+  const ctx = { now: '2026-12-11T12:00:00.000Z', uuid: () => u(900) };
+  const P = s.persons[0].id;
+  const G = s.groups[0].id;
+  const steps: ((x: State) => State)[] = [
+    (x) => ops.editPerson(x, ctx, P, { label: 'Renamed', emoji: null, colour: 'blue' }),
+    (x) => ops.editPoint(x, ctx, x.points[0].id, 'edited'),
+    (x) => ops.renameGroup(x, ctx, G, 'Renamed group'),
+    (x) => ops.removeMember(x, ctx, G, x.groups[0].person_ids[0]),
+    (x) => ops.addMember(x, ctx, G, P),
+    (x) => ops.archivePerson(x, ctx, P),
+    (x) => ops.restorePerson(x, ctx, P),
+    (x) => ops.deletePerson(x, ctx, x.persons[1].id),
+  ];
+  let cur = s;
+  for (const step of steps) {
+    cur = step(cur);
+    expect(() => validateState(JSON.parse(JSON.stringify(cur)))).not.toThrow();
+  }
+});

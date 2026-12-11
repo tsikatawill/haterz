@@ -165,3 +165,55 @@ test('subscribers are notified on writes and reloads', async () => {
   await A.system((s) => ops.setAmbient(s, false));
   expect(calls).toBe(2);
 });
+
+test('review C1: the Store refuses to write a State that fails validation; storage unchanged', async () => {
+  const { kv, A } = tabs();
+  const before = kv.getItem(DATA_KEY);
+  await expectAppErrorAsync(
+    A.edit(A.base(), (s) => ({ ...s, persons: s.persons.map((p, i) => (i === 0 ? { ...p, updated_at: '2000-01-01T00:00:00.000Z' } : p)) })),
+    'INVALID_STATE',
+  );
+  expect(kv.getItem(DATA_KEY)).toBe(before);
+  await expect(A.system((s) => ({ ...s, next_seq: -1 }))).rejects.toThrow();
+  expect(kv.getItem(DATA_KEY)).toBe(before);
+});
+
+test("review I2: a base made stale only by this tab's own writes is accepted", async () => {
+  const { kv, A } = tabs();
+  const base = A.base();
+  await A.edit(base, (s) => ops.editPoint(s, fixedCtx(), u(10), 'first'));
+  await A.system((s) => s);
+  await A.edit(base, (s) => ops.editPoint(s, fixedCtx(), u(11), 'second'));
+  expect(stored(kv).points.map((p: { text: string }) => p.text)).toEqual(expect.arrayContaining(['first', 'second']));
+});
+
+test("review I2: first-run base {null, 0} survives this tab's own first system write", async () => {
+  const kv = new MemoryKV();
+  const A = new Store(kv, new MemoryLocks(), () => u(77));
+  const base = A.base();
+  await A.system((s) => ops.dismissStorageBanner(s));
+  await A.edit(base, (s) => ops.createPerson(s, fixedCtx(), { label: 'A', emoji: null, colour: 'grey' }));
+  expect(stored(kv).persons).toHaveLength(1);
+});
+
+test('review I2: a write by another tab in between still gives STALE_DATA', async () => {
+  const { A, B } = tabs();
+  const base = A.base();
+  await A.edit(base, (s) => ops.editPoint(s, fixedCtx(), u(10), 'a'));
+  B.reload();
+  await B.edit(B.base(), (s) => ops.editPoint(s, fixedCtx(), u(10), 'b'));
+  await A.edit(A.base(), (s) => s).catch(() => {});
+  A.reload();
+  await expectAppErrorAsync(A.edit(base, (s) => ops.editPoint(s, fixedCtx(), u(11), 'x')), 'STALE_DATA');
+});
+
+test('review I2: a base from before this tab imported or deleted everything is stale', async () => {
+  const { A } = tabs();
+  const base = A.base();
+  await A.replaceAll(base, validState());
+  await expectAppErrorAsync(A.edit(base, (s) => s), 'STALE_DATA');
+  await A.deleteEverything();
+  const fresh = A.base();
+  await A.edit(fresh, (s) => ops.createPerson(s, fixedCtx(), { label: 'A', emoji: null, colour: 'grey' }));
+  await expectAppErrorAsync(A.edit(base, (s) => s), 'STALE_DATA');
+});

@@ -14,15 +14,18 @@ const TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-/** Serves `root()` (switchable between builds) on one origin, R34 headers on HTML, like the deployed site. */
-export function staticServer(root: () => string, port: number): Promise<Server> {
+/**
+ * Serves `root()` (switchable between builds) on one origin, R34 headers on HTML, like the deployed site.
+ * Cache-Control defaults to GitHub Pages' `max-age=600`, so an update can hit the browser's HTTP cache.
+ */
+export function staticServer(root: () => string, port: number, cacheControl = 'max-age=600'): Promise<Server> {
   const server = createServer(async (req, res) => {
     const path = new URL(req.url ?? '/', 'http://x').pathname;
     const rel = normalize(path === '/' ? '/index.html' : path);
     try {
       const body = await readFile(join(root(), rel));
       const type = TYPES[extname(rel)] ?? 'application/octet-stream';
-      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', ...(type.startsWith('text/html') ? PREVIEW_HEADERS : {}) });
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': cacheControl, ...(type.startsWith('text/html') ? PREVIEW_HEADERS : {}) });
       res.end(body);
     } catch {
       res.writeHead(404).end();

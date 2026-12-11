@@ -1,3 +1,4 @@
+import { SESSION_LOCK } from '../domain/types';
 import { DATA_KEY } from '../domain/types';
 import { recoverIfFree, type RecoveryResult } from '../session/recovery';
 import { browserKV, browserLocks, type KV, type Locks } from '../store/kv';
@@ -23,13 +24,15 @@ export type Booted =
 export async function boot(onChange: (b: Booted) => void): Promise<Booted> {
   const guard = checkGuards(window);
   if (guard) return { kind: 'guard', guard };
-  try {
-    window.speechSynthesis?.cancel();
-  } catch {
-    // no speech support
-  }
   const kv = browserKV();
   const locks = browserLocks();
+  // Leftover speech from an earlier page (Review Focus 4) — but only if no tab runs a session:
+  // cancel() is origin-wide in Chromium and would interrupt, and so pause, that session (R24).
+  await locks
+    .request(SESSION_LOCK, { ifAvailable: true }, (lock) => {
+      if (lock) window.speechSynthesis?.cancel();
+    })
+    .catch(() => {});
   const store = new Store(kv, locks);
   const recovery: RecoveryResult | 'busy' = await recoverIfFree(store, kv, locks).catch(() => 'busy' as const);
   let current: Booted = {

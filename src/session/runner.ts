@@ -56,10 +56,10 @@ export interface ActiveSession {
 
 /** F4: starts a session. Throws AppError (VALIDATION_FAILED, NO_POINTS, SESSION_ACTIVE). */
 export async function startSession(env: RunnerEnv, target: Target, minutes: string | number): Promise<ActiveSession> {
-  // Synchronous part: runs inside the tap handler (Review Focus 1 and 4).
+  // Synchronous part: runs inside the tap handler (Review Focus 1). No cancel() here: in Chromium it is
+  // origin-wide, so it would interrupt (and so pause, R24) a session running in another tab.
   const seconds = parseDuration(minutes);
   if (!isEligible(env.store.state, target)) throw new AppError('NO_POINTS');
-  env.synth?.cancel();
   env.ports.ambient.unlock();
   env.synth?.speak(env.makeUtterance(''));
 
@@ -76,6 +76,8 @@ export async function startSession(env: RunnerEnv, target: Target, minutes: stri
       .catch(() => resolveGranted(false));
   });
   if (!granted) throw new AppError('SESSION_ACTIVE');
+  // Review Focus 4: no session runs anywhere now, so leftover speech is ours to cancel before the first say().
+  env.synth?.cancel();
 
   try {
     const recovery = await recoverCheckpoint(env.store, env.kv);
