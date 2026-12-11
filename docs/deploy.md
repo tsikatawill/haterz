@@ -50,6 +50,26 @@ GitHub's Let's Encrypt certificate is issued and renewed over plain DNS to GitHu
 - [x] No third-party actions; first-party actions pinned to SHAs
 - [x] No preview deploys on the production origin (the workflow deploys only `main`)
 
+Do not deploy, and avoid opening the app, while the record is DNS only: a service worker installed in that window
+caches `/` without the security headers for the whole lifetime of that version.
+
+## Cloudflare objects (zone williamtsikata.com)
+
+- DNS `TXT _github-pages-challenge-tsikatawill` (GitHub domain verification)
+- DNS `CNAME haterz → tsikatawill.github.io`, proxied
+- Configuration Rules (existing zone ruleset): "Haterz: SSL Full (strict)" — host `haterz.williamtsikata.com`
+- Response Header Transform Rules: "Haterz: R34 security headers + HSTS" — same host
+- Single Redirects: "Haterz: http to https (301)" — same host, `not ssl`, path and query preserved
+
 ## Verification log
 
-(filled in after the first production deploy)
+2026-12-11, commit a98c155 (first production deploy), checked through Cloudflare's edge (172.67.218.226):
+- `GET https://haterz.williamtsikata.com/` → 200, `server: cloudflare`; CSP, X-Content-Type-Options, Referrer-Policy,
+  Permissions-Policy and `Strict-Transport-Security: max-age=31536000` each present exactly once, values byte-identical to R34.
+- `GET http://haterz.williamtsikata.com/foo?x=1` → 301, `Location: https://haterz.williamtsikata.com/foo?x=1`.
+- Chromium: app renders; service worker controls the page after one reload; offline reload renders with the R34 headers;
+  `data-build` = the deployed commit SHA.
+- GitHub Pages certificate: approved, expires 2027-03-11; HTTPS enforced.
+- **Open:** the zone's Bot Fight Mode (JavaScript detections) injects an inline `__CF$cv$params` script into the HTML.
+  The CSP blocks it (3 console CSP errors per load, no effect on the app). Turning JS detections off is zone-wide.
+- **Open:** iOS Add to Home Screen and spoken first point — check on the owner's iPhone.
