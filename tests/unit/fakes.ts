@@ -92,3 +92,55 @@ export function stateOfLength(n: number, sessions: SessionRecord[] = []): State 
   if (real !== n) throw new Error(`stateOfLength drift ${real} vs ${n}`);
   return s;
 }
+
+// ---- Speech ----
+import type { SynthLike, UtteranceLike, VoiceLike } from '../../src/session/speech';
+
+export class FakeUtterance implements UtteranceLike {
+  voice: VoiceLike | null = null;
+  rate = 0;
+  pitch = 0;
+  volume = 0;
+  lang = '';
+  onstart: ((e: unknown) => void) | null = null;
+  onend: ((e: unknown) => void) | null = null;
+  onerror: ((e: { error: string }) => void) | null = null;
+  constructor(public text: string) {}
+}
+
+export const voice = (lang: string, localService: boolean, isDefault = false, name = `${lang}-${localService}`): VoiceLike => ({
+  lang, localService, default: isDefault, name,
+});
+
+/** A controllable speechSynthesis. */
+export class FakeSynth implements SynthLike {
+  spoken: FakeUtterance[] = [];
+  cancels = 0;
+  voices: VoiceLike[] = [];
+  private listeners: Array<() => void> = [];
+  log: string[] = [];
+  speak(u: UtteranceLike): void {
+    this.spoken.push(u as FakeUtterance);
+    this.log.push(`speak:${u.text}`);
+  }
+  cancel(): void {
+    this.cancels++;
+    this.log.push('cancel');
+  }
+  getVoices(): VoiceLike[] {
+    return this.voices;
+  }
+  addEventListener(_t: 'voiceschanged', fn: () => void): void {
+    this.listeners.push(fn);
+  }
+  removeEventListener(_t: 'voiceschanged', fn: () => void): void {
+    this.listeners = this.listeners.filter((f) => f !== fn);
+  }
+  loadVoices(v: VoiceLike[]): void {
+    this.voices = v;
+    for (const fn of [...this.listeners]) fn();
+  }
+  get last(): FakeUtterance {
+    return this.spoken[this.spoken.length - 1];
+  }
+}
