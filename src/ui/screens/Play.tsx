@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'preact/hooks';
+import { useLayoutEffect, useReducer, useState } from 'preact/hooks';
 import { AppError, messageFor } from '../../domain/errors';
 import { localDate } from '../../domain/time';
 import type { ActiveSession } from '../../session/runner';
@@ -13,8 +13,13 @@ type Result = 'recorded' | 'skipped' | 'failed';
 export function Play() {
   const { session, setSession, store } = useApp();
   const [, force] = useReducer((x: number) => x + 1, 0);
-  useEffect(() => session?.subscribe(() => force(0)), [session]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!session) return;
+    const off = session.subscribe(() => force(0));
+    force(0);
+    return off;
+  }, [session]);
+  useLayoutEffect(() => {
     if (!session) return;
     // R24: a hidden page pauses; Resume needs a visible page.
     const onVis = () => {
@@ -80,7 +85,7 @@ export function Play() {
 
 function Summary({ session, store, onDone }: { session: ActiveSession; store: Store; onDone: () => void }) {
   const [result, setResult] = useState<Result | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     void session.done.then(setResult);
   }, [session]);
   const f = session.final!;

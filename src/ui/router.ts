@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 
 export type SimpleScreen = 'people' | 'archived' | 'groups' | 'session' | 'play' | 'history' | 'settings';
 export type Route = { screen: SimpleScreen } | { screen: 'person' | 'group'; id: string };
@@ -22,12 +22,17 @@ export function go(r: Route): void {
   location.hash = href(r);
 }
 
+/**
+ * Subscribes at commit (useLayoutEffect runs without timers, unlike useEffect) and re-reads the hash then,
+ * so a hash change between first render and subscription is never lost.
+ */
 export function useRoute(): Route {
-  const [route, setRoute] = useState(() => parseHash(location.hash));
-  useEffect(() => {
-    const on = () => setRoute(parseHash(location.hash));
+  const [hash, setHash] = useState(() => location.hash);
+  useLayoutEffect(() => {
+    const on = () => setHash(location.hash);
     window.addEventListener('hashchange', on);
+    on();
     return () => window.removeEventListener('hashchange', on);
   }, []);
-  return route;
+  return parseHash(hash);
 }

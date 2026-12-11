@@ -1,13 +1,19 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'preact/hooks';
+import { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks';
 import { AppError } from '../domain/errors';
 import type { State } from '../domain/types';
 import type { Base, Store } from '../store/store';
 
 /** Re-renders on every store change (own writes and R7 reloads). */
+/** Subscribes at commit and re-renders if the state changed between render and subscription. */
 export function useStoreState(store: Store): State {
   const [, force] = useReducer((x: number) => x + 1, 0);
-  useEffect(() => store.subscribe(() => force(0)), [store]);
-  return store.state;
+  const rendered = store.state;
+  useLayoutEffect(() => {
+    const off = store.subscribe(() => force(0));
+    if (store.state !== rendered) force(0);
+    return off;
+  }, [store]);
+  return rendered;
 }
 
 /** R4: the base captured when a form or dialog opens; `recapture` after a successful submit. */

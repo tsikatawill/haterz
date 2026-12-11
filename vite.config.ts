@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
+import { serviceWorker } from './build/sw-plugin';
 
 /** R34 headers, verbatim. Served by `vite preview`; production gets them from Cloudflare. */
 export const PREVIEW_HEADERS: Record<string, string> = {
@@ -11,7 +12,7 @@ export const PREVIEW_HEADERS: Record<string, string> = {
 };
 
 export default defineConfig({
-  plugins: [preact()],
+  plugins: [preact(), serviceWorker()],
   build: { target: 'es2022', modulePreload: { polyfill: false } },
   preview: { headers: PREVIEW_HEADERS },
 });

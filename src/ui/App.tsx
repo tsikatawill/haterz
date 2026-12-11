@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import type { Booted } from '../boot/boot';
 import type { ActiveSession } from '../session/runner';
 import { AppContext, type AppCtx } from './AppContext';
@@ -36,7 +36,7 @@ function Ready({ boot }: { boot: Extract<Booted, { kind: 'ready' }> }) {
   const route = useRoute();
   // Review Focus 3: while this tab has a session (until its summary is dismissed) only Play is shown.
   const locked = session !== null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (locked && route.screen !== 'play') history.replaceState(null, '', '#/play');
   }, [locked, route]);
 
